@@ -1,0 +1,6 @@
+{
+  "name": "BayBook Admin",
+  "description": "Standalone garage operations and analytics console for BayBook administrators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
