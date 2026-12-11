@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -23,7 +23,9 @@ import { HistorySection } from './components/HistorySection';
 import { LOGO_URL, LoginScreen } from './components/LoginScreen';
 import { OverviewSection } from './components/OverviewSection';
 import { SettingsSection } from './components/SettingsSection';
+import { RoleProvider, type UserRole } from './context/RoleContext';
 import { useAdminData } from './hooks/useAdminData';
+import { registerViewer } from './lib/api';
 import { formatDateDisplay, getTodayIST } from './lib/formatters';
 import { getSupabase, isSupabaseConfigured, supabase } from './lib/supabase';
 import type { AdminSection, Booking } from './types/database';
@@ -47,7 +49,8 @@ const NAV_ITEMS: NavItem[] = [
 
 export default function App() {
   const [authChecking, setAuthChecking] = useState<boolean>(isSupabaseConfigured);
-  const [isAdminAuthed, setIsAdminAuthed] = useState<boolean>(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [role, setRole] = useState<UserRole>('viewer');
   const [adminUserId, setAdminUserId] = useState<string | null>(null);
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -57,10 +60,12 @@ export default function App() {
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
+  const registeredViewerForUserRef = useRef<string | null>(null);
+
   const verifyCurrentSession = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
       setAuthChecking(false);
-      setIsAdminAuthed(false);
+      setIsAuthenticated(false);
       return;
     }
 
@@ -69,29 +74,36 @@ export default function App() {
       const user = sessionData.session?.user ?? null;
 
       if (!user) {
-        setIsAdminAuthed(false);
+        setIsAuthenticated(false);
+        setRole('viewer');
         setAdminUserId(null);
         setAdminEmail(null);
+        registeredViewerForUserRef.current = null;
         return;
       }
 
       const { data: isAdmin, error: rpcError } = await supabase.rpc('is_admin');
-      if (rpcError || !isAdmin) {
-        await supabase.auth.signOut();
-        setIsAdminAuthed(false);
-        setAdminUserId(null);
-        setAdminEmail(null);
-        setAuthError('This account does not have admin access');
-        return;
+      if (!rpcError && isAdmin === true) {
+        setRole('owner');
+      } else {
+        if (registeredViewerForUserRef.current !== user.id) {
+          registeredViewerForUserRef.current = user.id;
+          try {
+            await registerViewer();
+          } catch {
+            // Viewer proceeds into read-only mode even if already registered
+          }
+        }
+        setRole('viewer');
       }
 
       setAuthError(null);
       setAdminUserId(user.id);
       setAdminEmail(user.email ?? null);
-      setIsAdminAuthed(true);
+      setIsAuthenticated(true);
       setSection('overview');
     } catch {
-      setIsAdminAuthed(false);
+      setIsAuthenticated(false);
     } finally {
       setAuthChecking(false);
     }
@@ -103,10 +115,12 @@ export default function App() {
     if (!isSupabaseConfigured || !supabase) return;
     const { data: subscription } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
-        setIsAdminAuthed(false);
+        setIsAuthenticated(false);
+        setRole('viewer');
         setAdminUserId(null);
         setAdminEmail(null);
         setSelectedBookingId(null);
+        registeredViewerForUserRef.current = null;
       }
     });
 
@@ -115,7 +129,7 @@ export default function App() {
     };
   }, [verifyCurrentSession]);
 
-  const adminData = useAdminData(isAdminAuthed);
+  const adminData = useAdminData(isAuthenticated);
 
   const selectedBooking = useMemo<Booking | null>(() => {
     if (!selectedBookingId) return null;
@@ -142,11 +156,13 @@ export default function App() {
   const handleSignOut = async () => {
     if (!supabase) return;
     await getSupabase().auth.signOut();
-    setIsAdminAuthed(false);
+    setIsAuthenticated(false);
+    setRole('viewer');
     setAdminUserId(null);
     setAdminEmail(null);
     setSelectedBookingId(null);
     setAuthError(null);
+    registeredViewerForUserRef.current = null;
   };
 
   const handleManualRefresh = async () => {
@@ -173,13 +189,13 @@ export default function App() {
             referrerPolicy="no-referrer"
             className="w-10 h-10 rounded-lg object-contain border border-[#E3E7F2] bg-white"
           />
-          <p className="text-xs text-[#141A3C]/65">Checking admin session...</p>
+          <p className="text-xs text-[#141A3C]/65">Checking session...</p>
         </div>
       </div>
     );
   }
 
-  if (!isAdminAuthed) {
+  if (!isAuthenticated) {
     return (
       <LoginScreen
         externalError={authError}
@@ -247,7 +263,9 @@ export default function App() {
       <div className="p-3 border-t border-[#E3E7F2]">
         <div className="px-3 py-2 mb-1">
           <p className="text-xs font-medium text-[#141A3C] truncate">
-            {adminProfile?.full_name || 'Administrator'}
+            {role === 'viewer'
+              ? 'Demo Viewer'
+              : adminProfile?.full_name || 'Administrator'}
           </p>
           <p className="text-[11px] text-[#141A3C]/55 truncate">{adminEmail}</p>
         </div>
@@ -264,38 +282,44 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F5F7FD] flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-[#E3E7F2] bg-white sticky top-0 h-screen">
-        {renderSidebarContent()}
-      </aside>
+    <RoleProvider role={role}>
+      <div className="min-h-screen bg-[#F5F7FD] flex">
+        {/* Desktop Sidebar */}
+        <aside className="hidden lg:block w-64 shrink-0 border-r border-[#E3E7F2] bg-white sticky top-0 h-screen">
+          {renderSidebarContent()}
+        </aside>
 
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 flex lg:hidden bg-[#141A3C]/35"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
-        >
-          <aside className="w-72 max-w-[85vw] h-full border-r border-[#E3E7F2] bg-white relative">
-            <button
-              type="button"
-              aria-label="Close menu"
-              onClick={() => setMobileMenuOpen(false)}
-              className="absolute top-3.5 right-3 p-2 rounded-lg text-[#141A3C]/65 hover:bg-[#F5F7FD] cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            {renderSidebarContent()}
-          </aside>
-          <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
-        </div>
-      )}
+        {/* Mobile Drawer */}
+        {mobileMenuOpen && (
+          <div
+            className="fixed inset-0 z-50 flex lg:hidden bg-[#141A3C]/35"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+          >
+            <aside className="w-72 max-w-[85vw] h-full border-r border-[#E3E7F2] bg-white relative">
+              <button
+                type="button"
+                aria-label="Close menu"
+                onClick={() => setMobileMenuOpen(false)}
+                className="absolute top-3.5 right-3 p-2 rounded-lg text-[#141A3C]/65 hover:bg-[#F5F7FD] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              {renderSidebarContent()}
+            </aside>
+            <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
+          </div>
+        )}
 
-      {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="bg-white border-b border-[#E3E7F2] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
+        {/* Main Content */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          {role === 'viewer' && (
+            <div className="bg-[#EFF3FF] border-b border-[#D6E0FA] px-4 sm:px-6 lg:px-8 py-2 text-xs font-medium text-[#4166E0]">
+              Demo view. Read only.
+            </div>
+          )}
+          <header className="bg-white border-b border-[#E3E7F2] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -448,6 +472,7 @@ export default function App() {
         onClose={() => setSelectedBookingId(null)}
         onStatusUpdated={() => adminData.refreshBookingsAndSlots()}
       />
-    </div>
+      </div>
+    </RoleProvider>
   );
 }

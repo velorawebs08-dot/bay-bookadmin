@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { useRole } from '../context/RoleContext';
 import {
   formatDateDisplay,
   formatINR,
@@ -11,6 +12,7 @@ import {
   getStatusBadgeClasses,
   getStatusLabel,
   getTodayIST,
+  maskPhone,
 } from '../lib/formatters';
 import type { Booking } from '../types/database';
 
@@ -27,6 +29,7 @@ export const BookingsSection: React.FC<BookingsSectionProps> = ({
   bookings,
   onSelectBooking,
 }) => {
+  const { isViewer } = useRole();
   const [tab, setTab] = useState<BookingsTab>('today');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -207,7 +210,7 @@ export const BookingsSection: React.FC<BookingsSectionProps> = ({
                         </div>
                         {mobile && (
                           <div className="text-xs text-[#141A3C]/55 tabular-nums">
-                            {mobile}
+                            {isViewer ? maskPhone(mobile) : mobile}
                           </div>
                         )}
                       </td>

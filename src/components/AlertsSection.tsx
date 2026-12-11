@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Bell, Check, CheckCheck, Phone } from 'lucide-react';
+import { useRole } from '../context/RoleContext';
 import { adminMarkRead, adminResolveHelp } from '../lib/api';
 import {
   formatDateTimeIST,
@@ -39,6 +40,7 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
   onRefreshNotifications,
   onRefreshHelp,
 }) => {
+  const { isViewer, showDemoToast, getWriteErrorMessage } = useRole();
   const [markingRead, setMarkingRead] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [showResolvedHelp, setShowResolvedHelp] = useState(false);
@@ -61,26 +63,34 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
   }, [helpRequests, showResolvedHelp]);
 
   const handleMarkAllRead = async () => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     setMarkingRead(true);
     setError(null);
     try {
       await adminMarkRead();
       await onRefreshNotifications();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to mark notifications read.');
+      setError(getWriteErrorMessage(err, 'Unable to mark notifications read.'));
     } finally {
       setMarkingRead(false);
     }
   };
 
   const handleResolveHelp = async (helpId: string) => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     setResolvingId(helpId);
     setError(null);
     try {
       await adminResolveHelp(helpId);
       await onRefreshHelp();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to resolve help request.');
+      setError(getWriteErrorMessage(err, 'Unable to resolve help request.'));
     } finally {
       setResolvingId(null);
     }
@@ -111,9 +121,10 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
             </div>
             <button
               type="button"
-              disabled={markingRead || unreadCount === 0}
+              disabled={isViewer || markingRead || unreadCount === 0}
+              title={isViewer ? 'Read only in demo' : undefined}
               onClick={handleMarkAllRead}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] hover:bg-[#E3E7F2]/60 disabled:opacity-50 text-xs font-medium text-[#141A3C] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] hover:bg-[#E3E7F2]/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium text-[#141A3C] transition-colors cursor-pointer whitespace-nowrap"
             >
               <CheckCheck className="w-3.5 h-3.5 text-[#4166E0]" />
               {markingRead ? 'Marking...' : 'Mark all read'}
@@ -237,21 +248,33 @@ export const AlertsSection: React.FC<AlertsSectionProps> = ({
                     </p>
 
                     <div className="flex items-center gap-2">
-                      {mobile && (
-                        <a
-                          href={`tel:${mobile}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-white hover:bg-[#F5F7FD] text-xs font-medium text-[#141A3C]"
-                        >
-                          <Phone className="w-3.5 h-3.5 text-[#4166E0]" />
-                          Call
-                        </a>
-                      )}
+                      {mobile &&
+                        (isViewer ? (
+                          <button
+                            type="button"
+                            disabled
+                            title="Read only in demo"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] text-xs font-medium text-[#141A3C]/55 opacity-70 cursor-not-allowed"
+                          >
+                            <Phone className="w-3.5 h-3.5 text-[#4166E0]/60" />
+                            Call
+                          </button>
+                        ) : (
+                          <a
+                            href={`tel:${mobile}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-white hover:bg-[#F5F7FD] text-xs font-medium text-[#141A3C]"
+                          >
+                            <Phone className="w-3.5 h-3.5 text-[#4166E0]" />
+                            Call
+                          </a>
+                        ))}
                       {!req.resolved ? (
                         <button
                           type="button"
-                          disabled={resolvingId === req.id}
+                          disabled={isViewer || resolvingId === req.id}
+                          title={isViewer ? 'Read only in demo' : undefined}
                           onClick={() => handleResolveHelp(req.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4166E0] hover:bg-[#3455C7] disabled:opacity-60 text-xs font-medium text-white cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4166E0] hover:bg-[#3455C7] disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium text-white cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           {resolvingId === req.id ? 'Resolving...' : 'Resolved'}

@@ -59,7 +59,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setError('Enter your admin email address.');
+      setError('Enter your email address.');
       return;
     }
 
@@ -69,7 +69,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const sb = getSupabase();
       const { error: otpError } = await sb.auth.signInWithOtp({
         email: trimmedEmail,
-        options: { shouldCreateUser: false },
+        options: { shouldCreateUser: true },
       });
       if (otpError) {
         const waitSeconds = extractWaitSeconds(otpError);
@@ -125,22 +125,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         return;
       }
 
-      const { data: isAdmin, error: rpcError } = await sb.rpc('is_admin');
-      if (rpcError) {
-        await sb.auth.signOut();
-        setError(rpcError.message);
-        return;
-      }
-
-      if (!isAdmin) {
-        await sb.auth.signOut();
-        setStep('email');
-        setOtp('');
-        setResendCooldown(0);
-        setError('This account does not have admin access');
-        return;
-      }
-
       await onAuthenticated();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed.');
@@ -160,7 +144,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const sb = getSupabase();
       const { error: otpError } = await sb.auth.signInWithOtp({
         email: email.trim(),
-        options: { shouldCreateUser: false },
+        options: { shouldCreateUser: true },
       });
       if (otpError) {
         const waitSeconds = extractWaitSeconds(otpError);
@@ -222,7 +206,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 Sign in to console
               </h2>
               <p className="text-sm text-[#141A3C]/65 mt-1">
-                Enter your registered administrator email to receive a one-time passcode.
+                Sign in with any email to view the demo.
               </p>
             </div>
 
@@ -241,7 +225,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 htmlFor="admin-email"
                 className="block text-xs font-medium text-[#141A3C]/80"
               >
-                Admin email
+                Email
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-[#141A3C]/40 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -252,7 +236,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="owner@garage.com"
+                  placeholder="you@example.com"
                   className="w-full h-11 pl-10 pr-3.5 text-sm text-[#141A3C] bg-white border border-[#E3E7F2] rounded-lg focus:outline-none focus:border-[#4166E0] focus:ring-2 focus:ring-[#4166E0]/15 transition-colors"
                 />
               </div>

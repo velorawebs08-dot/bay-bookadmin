@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Lock, Unlock } from 'lucide-react';
+import { useRole } from '../context/RoleContext';
 import { adminSetClosure } from '../lib/api';
 import {
   addDaysIST,
@@ -66,6 +67,7 @@ export const GarageSlotsSection: React.FC<GarageSlotsSectionProps> = ({
   onRefreshSlots,
   onSelectBooking,
 }) => {
+  const { isViewer, showDemoToast, getWriteErrorMessage } = useRole();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [slotError, setSlotError] = useState<string | null>(null);
 
@@ -117,6 +119,10 @@ export const GarageSlotsSection: React.FC<GarageSlotsSectionProps> = ({
     slotTime: string,
     closed: boolean
   ) => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     const key = `${normalizeSlotTime(slotTime)}::${String(bayId)}`;
     setBusyKey(key);
     setSlotError(null);
@@ -129,7 +135,7 @@ export const GarageSlotsSection: React.FC<GarageSlotsSectionProps> = ({
       });
       await onRefreshSlots();
     } catch (err) {
-      setSlotError(err instanceof Error ? err.message : 'Unable to update slot closure.');
+      setSlotError(getWriteErrorMessage(err, 'Unable to update slot closure.'));
     } finally {
       setBusyKey(null);
     }
@@ -295,11 +301,12 @@ export const GarageSlotsSection: React.FC<GarageSlotsSectionProps> = ({
                                 </span>
                                 <button
                                   type="button"
-                                  disabled={isBusy}
+                                  disabled={isViewer || isBusy}
+                                  title={isViewer ? 'Read only in demo' : undefined}
                                   onClick={() =>
                                     handleToggleClosure(bay.id, slot.slot_time, true)
                                   }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-emerald-200 hover:bg-emerald-50 text-[11px] font-medium text-[#141A3C] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-emerald-200 hover:bg-emerald-50 text-[11px] font-medium text-[#141A3C] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                                 >
                                   <Lock className="w-3 h-3 text-[#141A3C]/60" />
                                   {isBusy ? 'Saving...' : 'Close slot'}
@@ -314,11 +321,12 @@ export const GarageSlotsSection: React.FC<GarageSlotsSectionProps> = ({
                                 </span>
                                 <button
                                   type="button"
-                                  disabled={isBusy}
+                                  disabled={isViewer || isBusy}
+                                  title={isViewer ? 'Read only in demo' : undefined}
                                   onClick={() =>
                                     handleToggleClosure(bay.id, slot.slot_time, false)
                                   }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-50 text-[11px] font-medium text-[#141A3C] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-50 text-[11px] font-medium text-[#141A3C] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                                 >
                                   <Unlock className="w-3 h-3 text-[#4166E0]" />
                                   {isBusy ? 'Saving...' : 'Reopen slot'}

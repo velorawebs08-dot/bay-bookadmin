@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
+import { useRole } from '../context/RoleContext';
 import {
   formatDateDisplay,
   formatINR,
@@ -12,6 +13,7 @@ import {
   getStatusBadgeClasses,
   getStatusLabel,
   getTodayIST,
+  maskPhone,
 } from '../lib/formatters';
 import type { Booking, Service } from '../types/database';
 
@@ -34,6 +36,7 @@ export const HistorySection: React.FC<HistorySectionProps> = ({
   services,
   onSelectBooking,
 }) => {
+  const { isViewer } = useRole();
   const todayIST = getTodayIST();
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -116,20 +119,23 @@ export const HistorySection: React.FC<HistorySectionProps> = ({
       'Cancel Reason',
     ];
 
-    const rows = filtered.map((b) => [
-      b.code,
-      b.booking_date,
-      formatSlotTime(b.slot_time),
-      `Bay ${b.bay_id}`,
-      getBookingCarReg(b),
-      getBookingCarName(b),
-      getBookingCustomerName(b),
-      getBookingCustomerMobile(b),
-      b.services?.name ?? '',
-      b.price_inr ?? b.services?.price_inr ?? '',
-      b.status,
-      b.cancel_reason ?? '',
-    ]);
+    const rows = filtered.map((b) => {
+      const mobile = getBookingCustomerMobile(b);
+      return [
+        b.code,
+        b.booking_date,
+        formatSlotTime(b.slot_time),
+        `Bay ${b.bay_id}`,
+        getBookingCarReg(b),
+        getBookingCarName(b),
+        getBookingCustomerName(b),
+        isViewer ? maskPhone(mobile) : mobile,
+        b.services?.name ?? '',
+        b.price_inr ?? b.services?.price_inr ?? '',
+        b.status,
+        b.cancel_reason ?? '',
+      ];
+    });
 
     const csvContent = [headers, ...rows]
       .map((line) => line.map(escapeCsvCell).join(','))

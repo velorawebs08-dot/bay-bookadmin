@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Phone, Search, X } from 'lucide-react';
+import { useRole } from '../context/RoleContext';
 import {
   formatDateDisplay,
   formatINR,
@@ -8,6 +9,8 @@ import {
   getBookingCarReg,
   getStatusBadgeClasses,
   getStatusLabel,
+  maskEmail,
+  maskPhone,
 } from '../lib/formatters';
 import type { Booking, Car, Profile } from '../types/database';
 
@@ -37,6 +40,7 @@ export const CustomersSection: React.FC<CustomersSectionProps> = ({
   bookings,
   onSelectBooking,
 }) => {
+  const { isViewer } = useRole();
   const [search, setSearch] = useState('');
   const [selectedCustomerKey, setSelectedCustomerKey] = useState<string | null>(null);
 
@@ -210,10 +214,10 @@ export const CustomersSection: React.FC<CustomersSectionProps> = ({
                       )}
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-[#141A3C]/80 tabular-nums whitespace-nowrap">
-                      {c.mobile || '—'}
+                      {c.mobile ? (isViewer ? maskPhone(c.mobile) : c.mobile) : '—'}
                     </td>
                     <td className="py-3 px-4 text-xs text-[#141A3C]/75 whitespace-nowrap">
-                      {c.email || '—'}
+                      {c.email ? (isViewer ? maskEmail(c.email) : c.email) : '—'}
                     </td>
                     <td className="py-3 px-4 text-xs text-[#141A3C]/80 max-w-xs truncate">
                       {c.carLabels.length > 0 ? c.carLabels.join(', ') : '—'}
@@ -251,19 +255,38 @@ export const CustomersSection: React.FC<CustomersSectionProps> = ({
                   {selectedCustomer.name}
                 </h2>
                 <p className="text-xs text-[#141A3C]/60 mt-0.5">
-                  {selectedCustomer.email || (selectedCustomer.isWalkIn ? 'Walk-in customer' : 'No email')}
+                  {selectedCustomer.email
+                    ? isViewer
+                      ? maskEmail(selectedCustomer.email)
+                      : selectedCustomer.email
+                    : selectedCustomer.isWalkIn
+                      ? 'Walk-in customer'
+                      : 'No email'}
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {selectedCustomer.mobile && (
-                  <a
-                    href={`tel:${selectedCustomer.mobile}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] hover:bg-[#E3E7F2]/60 text-xs font-medium text-[#141A3C]"
-                  >
-                    <Phone className="w-3.5 h-3.5 text-[#4166E0]" />
-                    <span className="tabular-nums">{selectedCustomer.mobile}</span>
-                  </a>
-                )}
+                {selectedCustomer.mobile &&
+                  (isViewer ? (
+                    <button
+                      type="button"
+                      disabled
+                      title="Read only in demo"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] text-xs font-medium text-[#141A3C]/65 opacity-75 cursor-not-allowed"
+                    >
+                      <Phone className="w-3.5 h-3.5 text-[#4166E0]/60" />
+                      <span className="tabular-nums">
+                        {maskPhone(selectedCustomer.mobile)}
+                      </span>
+                    </button>
+                  ) : (
+                    <a
+                      href={`tel:${selectedCustomer.mobile}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] hover:bg-[#E3E7F2]/60 text-xs font-medium text-[#141A3C]"
+                    >
+                      <Phone className="w-3.5 h-3.5 text-[#4166E0]" />
+                      <span className="tabular-nums">{selectedCustomer.mobile}</span>
+                    </a>
+                  ))}
                 <button
                   type="button"
                   onClick={() => setSelectedCustomerKey(null)}

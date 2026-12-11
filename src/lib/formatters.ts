@@ -188,3 +188,26 @@ export function getStatusBadgeClasses(status: string): string {
       return 'bg-slate-100 text-slate-700 border-slate-200';
   }
 }
+
+export function maskPhone(phone: string | null | undefined): string {
+  const trimmed = (phone ?? '').trim();
+  if (!trimmed) return '';
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length <= 2) return '••';
+  const last2 = digits.slice(-2);
+  if (trimmed.startsWith('+91') || (digits.length === 12 && digits.startsWith('91'))) {
+    return `+91 ••••••••${last2}`;
+  }
+  const maskLen = Math.max(6, digits.length - 2);
+  return `${'•'.repeat(maskLen)}${last2}`;
+}
+
+export function maskEmail(email: string | null | undefined): string {
+  const trimmed = (email ?? '').trim();
+  if (!trimmed) return '';
+  const atIndex = trimmed.indexOf('@');
+  if (atIndex <= 0) return '•••';
+  const firstChar = trimmed[0];
+  const domain = trimmed.slice(atIndex + 1);
+  return `${firstChar}•••@${domain}`;
+}

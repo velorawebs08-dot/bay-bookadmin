@@ -251,3 +251,9 @@ export async function adminSetBayActive(bayId: number | string, active: boolean)
   });
   if (error) throw error;
 }
+
+export async function registerViewer(): Promise<void> {
+  const sb = getSupabase();
+  const { error } = await sb.rpc('register_viewer');
+  if (error) throw error;
+}

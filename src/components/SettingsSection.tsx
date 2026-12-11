@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { LogOut, Check, User } from 'lucide-react';
+import { useRole } from '../context/RoleContext';
 import { adminSetBayActive, adminUpdatePrice } from '../lib/api';
-import { formatINR } from '../lib/formatters';
+import { formatINR, maskPhone } from '../lib/formatters';
 import type { Bay, Profile, Service } from '../types/database';
 
 interface SettingsSectionProps {
@@ -21,6 +22,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   onRefreshConfig,
   onSignOut,
 }) => {
+  const { isViewer, showDemoToast, getWriteErrorMessage } = useRole();
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
   const [savingServiceId, setSavingServiceId] = useState<string | null>(null);
   const [savedServiceId, setSavedServiceId] = useState<string | null>(null);
@@ -36,6 +38,10 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   }, [services]);
 
   const handleSavePrice = async (service: Service) => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     const raw = priceDrafts[service.id] ?? '';
     const parsed = Number(raw);
     if (!Number.isFinite(parsed) || parsed < 0) {
@@ -53,20 +59,24 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
         setSavedServiceId((prev) => (prev === service.id ? null : prev));
       }, 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update service price.');
+      setError(getWriteErrorMessage(err, 'Unable to update service price.'));
     } finally {
       setSavingServiceId(null);
     }
   };
 
   const handleToggleBay = async (bay: Bay) => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     setError(null);
     setTogglingBayId(bay.id);
     try {
       await adminSetBayActive(bay.id, !bay.is_active);
       await onRefreshConfig();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update bay status.');
+      setError(getWriteErrorMessage(err, 'Unable to update bay status.'));
     } finally {
       setTogglingBayId(null);
     }
@@ -125,6 +135,8 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
                         min={0}
                         step={1}
                         aria-label={`Price for ${service.name}`}
+                        disabled={isViewer}
+                        title={isViewer ? 'Read only in demo' : undefined}
                         value={draft}
                         onChange={(e) =>
                           setPriceDrafts((prev) => ({
@@ -132,14 +144,15 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
                             [service.id]: e.target.value,
                           }))
                         }
-                        className="w-32 h-9 pl-7 pr-3 text-sm font-mono tabular-nums bg-white border border-[#E3E7F2] rounded-lg text-[#141A3C] focus:outline-none focus:border-[#4166E0]"
+                        className="w-32 h-9 pl-7 pr-3 text-sm font-mono tabular-nums bg-white border border-[#E3E7F2] rounded-lg text-[#141A3C] focus:outline-none focus:border-[#4166E0] disabled:bg-[#F5F7FD] disabled:text-[#141A3C]/60 disabled:cursor-not-allowed"
                       />
                     </div>
                     <button
                       type="button"
-                      disabled={isSaving || !changed}
+                      disabled={isViewer || isSaving || !changed}
+                      title={isViewer ? 'Read only in demo' : undefined}
                       onClick={() => handleSavePrice(service)}
-                      className="h-9 px-4 rounded-lg bg-[#4166E0] hover:bg-[#3455C7] disabled:opacity-45 text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                      className="h-9 px-4 rounded-lg bg-[#4166E0] hover:bg-[#3455C7] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
                     >
                       {justSaved ? (
                         <>
@@ -192,9 +205,10 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
                     type="button"
                     role="switch"
                     aria-checked={bay.is_active}
-                    disabled={busy}
+                    disabled={isViewer || busy}
+                    title={isViewer ? 'Read only in demo' : undefined}
                     onClick={() => handleToggleBay(bay)}
-                    className={`px-4 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                    className={`px-4 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
                       bay.is_active
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
                         : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
@@ -217,11 +231,14 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
           </div>
           <div>
             <p className="text-sm font-semibold text-[#141A3C]">
-              {adminProfile?.full_name || 'Garage Administrator'}
+              {isViewer
+                ? 'Demo Viewer'
+                : adminProfile?.full_name || 'Garage Administrator'}
             </p>
             <p className="text-xs text-[#141A3C]/65">
-              {adminProfile?.email || adminEmail || 'Signed in'}
-              {adminProfile?.mobile ? ` · ${adminProfile.mobile}` : ''}
+              {adminEmail || adminProfile?.email || 'Signed in'}
+              {!isViewer && adminProfile?.mobile ? ` · ${adminProfile.mobile}` : ''}
+              {isViewer && adminProfile?.mobile ? ` · ${maskPhone(adminProfile.mobile)}` : ''}
             </p>
           </div>
         </div>

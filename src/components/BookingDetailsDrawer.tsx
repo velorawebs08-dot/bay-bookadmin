@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Phone, X, AlertCircle, CheckCircle2, Clock } from 'lucide-react';
+import { useRole } from '../context/RoleContext';
 import { adminSetStatus, fetchBookingHistory } from '../lib/api';
 import {
   formatDateDisplay,
@@ -14,6 +15,8 @@ import {
   getStatusBadgeClasses,
   getStatusLabel,
   isRepairService,
+  maskEmail,
+  maskPhone,
 } from '../lib/formatters';
 import type { Booking, BookingHistoryEntry, BookingStatus } from '../types/database';
 
@@ -48,6 +51,7 @@ export const BookingDetailsDrawer: React.FC<BookingDetailsDrawerProps> = ({
   onClose,
   onStatusUpdated,
 }) => {
+  const { isViewer, showDemoToast, getWriteErrorMessage } = useRole();
   const [history, setHistory] = useState<BookingHistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -93,8 +97,10 @@ export const BookingDetailsDrawer: React.FC<BookingDetailsDrawerProps> = ({
   if (!booking) return null;
 
   const customerName = getBookingCustomerName(booking);
-  const customerMobile = getBookingCustomerMobile(booking);
-  const customerEmail = getBookingCustomerEmail(booking);
+  const rawCustomerMobile = getBookingCustomerMobile(booking);
+  const rawCustomerEmail = getBookingCustomerEmail(booking);
+  const customerMobile = isViewer ? maskPhone(rawCustomerMobile) : rawCustomerMobile;
+  const customerEmail = isViewer ? maskEmail(rawCustomerEmail) : rawCustomerEmail;
   const carName = getBookingCarName(booking);
   const carReg = getBookingCarReg(booking);
   const isRepair = isRepairService(booking);
@@ -102,6 +108,10 @@ export const BookingDetailsDrawer: React.FC<BookingDetailsDrawerProps> = ({
   const displayedPrice = booking.price_inr ?? booking.services?.price_inr ?? 0;
 
   const executeStatusChange = async (nextStatus: BookingStatus, price?: number | null) => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     setSubmitting(true);
     setActionError(null);
     try {
@@ -115,13 +125,17 @@ export const BookingDetailsDrawer: React.FC<BookingDetailsDrawerProps> = ({
       const updatedHistory = await fetchBookingHistory(booking.id);
       setHistory(updatedHistory);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Status update failed.');
+      setActionError(getWriteErrorMessage(err, 'Status update failed.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleActionClick = (nextStatus: BookingStatus) => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     setActionError(null);
     if (nextStatus === 'cancelled') {
       setPendingAction('cancelled');
@@ -137,6 +151,10 @@ export const BookingDetailsDrawer: React.FC<BookingDetailsDrawerProps> = ({
   };
 
   const handleConfirmPending = () => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     if (pendingAction === 'cancelled') {
       executeStatusChange('cancelled', null);
       return;
@@ -255,15 +273,26 @@ export const BookingDetailsDrawer: React.FC<BookingDetailsDrawerProps> = ({
                   <p className="text-xs text-[#141A3C]/65 mt-0.5">{customerEmail}</p>
                 )}
               </div>
-              {customerMobile && (
-                <a
-                  href={`tel:${customerMobile}`}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] hover:bg-[#E3E7F2]/60 text-xs font-medium text-[#141A3C] transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Phone className="w-3.5 h-3.5 text-[#4166E0]" />
-                  <span className="tabular-nums">{customerMobile}</span>
-                </a>
-              )}
+              {customerMobile &&
+                (isViewer ? (
+                  <button
+                    type="button"
+                    disabled
+                    title="Read only in demo"
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] text-xs font-medium text-[#141A3C]/65 opacity-75 cursor-not-allowed whitespace-nowrap shrink-0"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-[#4166E0]/60" />
+                    <span className="tabular-nums">{customerMobile}</span>
+                  </button>
+                ) : (
+                  <a
+                    href={`tel:${rawCustomerMobile}`}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] hover:bg-[#E3E7F2]/60 text-xs font-medium text-[#141A3C] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-[#4166E0]" />
+                    <span className="tabular-nums">{customerMobile}</span>
+                  </a>
+                ))}
             </div>
           </div>
 
@@ -356,9 +385,10 @@ export const BookingDetailsDrawer: React.FC<BookingDetailsDrawerProps> = ({
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
-                      disabled={submitting}
+                      disabled={isViewer || submitting}
+                      title={isViewer ? 'Read only in demo' : undefined}
                       onClick={handleConfirmPending}
-                      className={`px-4 py-2 rounded-lg text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                      className={`px-4 py-2 rounded-lg text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
                         pendingAction === 'cancelled'
                           ? 'bg-rose-600 hover:bg-rose-700'
                           : 'bg-[#4166E0] hover:bg-[#3455C7]'
@@ -391,9 +421,10 @@ export const BookingDetailsDrawer: React.FC<BookingDetailsDrawerProps> = ({
                       <button
                         key={statusOption}
                         type="button"
-                        disabled={submitting}
+                        disabled={isViewer || submitting}
+                        title={isViewer ? 'Read only in demo' : undefined}
                         onClick={() => handleActionClick(statusOption)}
-                        className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                        className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
                           isCancel
                             ? 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
                             : 'bg-[#4166E0] hover:bg-[#3455C7] text-white'

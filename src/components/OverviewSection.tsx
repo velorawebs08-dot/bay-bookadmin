@@ -11,6 +11,7 @@ import {
   Area,
   AreaChart,
 } from 'recharts';
+import { useRole } from '../context/RoleContext';
 import { adminResolveHelp } from '../lib/api';
 import {
   addDaysIST,
@@ -47,6 +48,7 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
   onSelectBooking,
   onRefreshHelp,
 }) => {
+  const { isViewer, showDemoToast, getWriteErrorMessage } = useRole();
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [helpError, setHelpError] = useState<string | null>(null);
 
@@ -125,13 +127,17 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
   );
 
   const handleResolveHelp = async (helpId: string) => {
+    if (isViewer) {
+      showDemoToast('Read only in demo');
+      return;
+    }
     setResolvingId(helpId);
     setHelpError(null);
     try {
       await adminResolveHelp(helpId);
       await onRefreshHelp();
     } catch (err) {
-      setHelpError(err instanceof Error ? err.message : 'Unable to resolve help request.');
+      setHelpError(getWriteErrorMessage(err, 'Unable to resolve help request.'));
     } finally {
       setResolvingId(null);
     }
@@ -388,20 +394,32 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
                     </p>
 
                     <div className="flex items-center gap-2">
-                      {mobile && (
-                        <a
-                          href={`tel:${mobile}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-white hover:bg-[#F5F7FD] text-xs font-medium text-[#141A3C] transition-colors whitespace-nowrap"
-                        >
-                          <Phone className="w-3.5 h-3.5 text-[#4166E0]" />
-                          Call
-                        </a>
-                      )}
+                      {mobile &&
+                        (isViewer ? (
+                          <button
+                            type="button"
+                            disabled
+                            title="Read only in demo"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-[#F5F7FD] text-xs font-medium text-[#141A3C]/55 opacity-70 cursor-not-allowed whitespace-nowrap"
+                          >
+                            <Phone className="w-3.5 h-3.5 text-[#4166E0]/60" />
+                            Call
+                          </button>
+                        ) : (
+                          <a
+                            href={`tel:${mobile}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E7F2] bg-white hover:bg-[#F5F7FD] text-xs font-medium text-[#141A3C] transition-colors whitespace-nowrap"
+                          >
+                            <Phone className="w-3.5 h-3.5 text-[#4166E0]" />
+                            Call
+                          </a>
+                        ))}
                       <button
                         type="button"
-                        disabled={resolvingId === req.id}
+                        disabled={isViewer || resolvingId === req.id}
+                        title={isViewer ? 'Read only in demo' : undefined}
                         onClick={() => handleResolveHelp(req.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4166E0] hover:bg-[#3455C7] disabled:opacity-60 text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4166E0] hover:bg-[#3455C7] disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Check className="w-3.5 h-3.5" />
                         {resolvingId === req.id ? 'Resolving...' : 'Resolved'}
